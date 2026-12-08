@@ -14,7 +14,7 @@ static int outputPipe[2];
     pipe(inputPipe);
     pipe(outputPipe);
     
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
         char buffer[1024];
         ssize_t bytesRead;
         while ((bytesRead = read(outputPipe[0], buffer, sizeof(buffer) - 1)) > 0) {
@@ -28,7 +28,7 @@ static int outputPipe[2];
         }
     });
     
-    dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_USER_INITIATED, 0), ^{
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         int argc = (int)args.count;
         char **argv = malloc(sizeof(char *) * (argc + 1));
         for (int i = 0; i < argc; i++) {
@@ -47,7 +47,9 @@ static int outputPipe[2];
             write(outputPipe[1], [msg UTF8String], msg.length);
         }
         
-        for (int i = 0; i < argc; i++) free(argv[i]);
+        for (int i = 0; i < argc; i++) {
+            free(argv[i]);
+        }
         free(argv);
         
         if (completion) {
