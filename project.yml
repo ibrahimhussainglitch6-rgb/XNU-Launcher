@@ -7,11 +7,15 @@ targets:
     platform: iOS
     deploymentTarget: "16.0"
     sources:
-      - path: .
-        excludes:
-          - ".github/**"
-          - "project.yml"
-          - "Entitlements.plist"
+      - XNULauncherApp.swift
+      - DeviceCapability.swift
+      - VMProfile.swift
+      - XNUEmuDownloader.swift
+      - CarouselLauncherView.swift
+      - XNUSettingsView.swift
+      - VMConsoleView.swift
+      - QEMUBridge.h
+      - QEMUBridge.m
     settings:
       base:
         CODE_SIGN_ENTITLEMENTS: Entitlements.plist
