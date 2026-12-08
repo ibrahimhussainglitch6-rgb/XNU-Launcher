@@ -15,7 +15,7 @@ jobs:
         run: xcodegen generate
       - name: Build & Package IPA
         run: |
-          xcodebuild -project XNULauncher.xcodeproj -scheme XNULauncher -sdk iphoneos -configuration Release CODE_SIGN_ALLOWED=NO build
+          xcodebuild -project XNULauncher.xcodeproj -scheme XNULauncher -sdk iphoneos -configuration Release CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO SYMROOT=$(pwd)/build build
           mkdir -p Payload
           cp -r build/Release-iphoneos/XNULauncher.app Payload/
           zip -r XNULauncher.ipa Payload
