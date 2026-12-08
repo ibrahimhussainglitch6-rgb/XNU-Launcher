@@ -1,6 +1,15 @@
 name: XNULauncher
 options:
   bundleIdPrefix: com.custom.xnulauncher
+settings:
+  base:
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_CFBundleDisplayName: XNULauncher
+    INFOPLIST_KEY_CFBundleName: XNULauncher
+    INFOPLIST_KEY_CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+    SWIFT_VERSION: 5.0
 targets:
   XNULauncher:
     type: application
@@ -20,5 +29,9 @@ targets:
       base:
         CODE_SIGN_ENTITLEMENTS: Entitlements.plist
         SWIFT_OBJC_BRIDGING_HEADER: QEMUBridge.h
-        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: XNULauncher
+        INFOPLIST_KEY_CFBundleName: XNULauncher
+        INFOPLIST_KEY_CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
