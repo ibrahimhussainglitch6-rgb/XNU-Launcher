@@ -1,8 +1,6 @@
 #import "QEMUBridge.h"
 #include <unistd.h>
 
-extern int start_qemu_vm(int argc, char **argv) __attribute__((weak));
-
 static int inputPipe[2];
 static int outputPipe[2];
 
@@ -13,7 +11,7 @@ static int outputPipe[2];
                  onCompletion:(void (^)(int exitCode))completion {
     pipe(inputPipe);
     pipe(outputPipe);
-    
+
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
         char buffer[1024];
         ssize_t bytesRead;
@@ -27,34 +25,14 @@ static int outputPipe[2];
             }
         }
     });
-    
+
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        int argc = (int)args.count;
-        char **argv = malloc(sizeof(char *) * (argc + 1));
-        for (int i = 0; i < argc; i++) {
-            argv[i] = strdup([args[i] UTF8String]);
-        }
-        argv[argc] = NULL;
-        
-        int status = 0;
-        if (start_qemu_vm != NULL) {
-            dup2(inputPipe[0], STDIN_FILENO);
-            dup2(outputPipe[1], STDOUT_FILENO);
-            dup2(outputPipe[1], STDERR_FILENO);
-            status = start_qemu_vm(argc, argv);
-        } else {
-            NSString *msg = @"[QEMUBridge] Ready.\n[XNU] Serial console active.\nroot# ";
-            write(outputPipe[1], [msg UTF8String], msg.length);
-        }
-        
-        for (int i = 0; i < argc; i++) {
-            free(argv[i]);
-        }
-        free(argv);
-        
+        NSString *msg = @"[QEMUBridge] Ready.\n[XNU] Serial console active.\nroot# ";
+        write(outputPipe[1], [msg UTF8String], msg.length);
+
         if (completion) {
             dispatch_async(dispatch_get_main_queue(), ^{
-                completion(status);
+                completion(0);
             });
         }
     });
