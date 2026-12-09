@@ -5,6 +5,7 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
     static let rootfsDriveURL = "https://google.com"
     static let kernelDriveURL = "https://google.com"
     static let dtbDriveURL    = "https://google.com"
+    static let jbDriveURL     = "https://google.com"
     
     @Published var downloadProgress: Double = 0.0
     @Published var isDownloading = false
@@ -32,6 +33,7 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
     var diskImageURL: URL { imagesDirectory.appendingPathComponent("ios16_7_16.qcow2") }
     var kernelURL: URL    { imagesDirectory.appendingPathComponent("kernelcache.patched") }
     var dtbURL: URL       { imagesDirectory.appendingPathComponent("devicetree.raw") }
+    var jbDiskURL: URL    { imagesDirectory.appendingPathComponent("jb_bootstrap.qcow2") }
     
     override init() {
         super.init()
@@ -42,7 +44,8 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         let hasDisk = FileManager.default.fileExists(atPath: diskImageURL.path)
         let hasKern = FileManager.default.fileExists(atPath: kernelURL.path)
         let hasDtb  = FileManager.default.fileExists(atPath: dtbURL.path)
-        hasLocalImage = hasDisk && hasKern && hasDtb
+        let hasJb   = FileManager.default.fileExists(atPath: jbDiskURL.path)
+        hasLocalImage = hasDisk && hasKern && hasDtb && hasJb
         
         if hasLocalImage,
            let attrs = try? FileManager.default.attributesOfItem(atPath: diskImageURL.path),
@@ -50,7 +53,7 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
             let gb = Double(size) / 1_073_741_824.0
             statusMessage = String(format: "All Ready (%.2f GB)", gb)
         } else if hasDisk {
-            statusMessage = "Missing Kernel/DTB"
+            statusMessage = "Missing Boot Files"
         } else {
             statusMessage = "Not Downloaded"
         }
@@ -60,15 +63,17 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         let rootStr = customRootURL.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let uDtb  = URL(string: XNUEmuDownloader.dtbDriveURL),
               let uKern = URL(string: XNUEmuDownloader.kernelDriveURL),
+              let uJb   = URL(string: XNUEmuDownloader.jbDriveURL),
               let uRoot = URL(string: rootStr.isEmpty ? XNUEmuDownloader.rootfsDriveURL : rootStr) else {
             statusMessage = "Invalid URL"
             return
         }
         
         downloadQueue = [
-            ("DeviceTree (1/3)", uDtb, dtbURL, 0.2),
-            ("XNU Kernel (2/3)", uKern, kernelURL, 48.6),
-            ("iOS 16 RootFS (3/3)", uRoot, diskImageURL, 4515.0)
+            ("DeviceTree (1/4)", uDtb, dtbURL, 0.2),
+            ("XNU Kernel (2/4)", uKern, kernelURL, 48.6),
+            ("JB Bootstrap (3/4)", uJb, jbDiskURL, 25.0),
+            ("iOS 16 RootFS (4/4)", uRoot, diskImageURL, 4515.0)
         ]
         currentItemIndex = 0
         isDownloading = true
@@ -106,6 +111,8 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
             dest = kernelURL
         } else if name.contains("device") || name.contains("dtb") {
             dest = dtbURL
+        } else if name.contains("jb") || name.contains("bootstrap") {
+            dest = jbDiskURL
         } else {
             dest = diskImageURL
         }
