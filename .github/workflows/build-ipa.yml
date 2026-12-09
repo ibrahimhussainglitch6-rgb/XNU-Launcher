@@ -11,14 +11,14 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Host Build Tools
-        run: brew install xcodegen cmake ninja
+        run: brew install xcodegen cmake ninja meson pkg-config autoconf automake libtool
 
       - name: Cache Kernarium iOS Static Runtime
         uses: actions/cache@v4
         id: kernarium-cache
         with:
           path: Vendor/kernarium
-          key: kernarium-ios-arm64-v1
+          key: kernarium-ios-arm64-v2
 
       - name: Build Kernarium Static Library for iOS
         if: steps.kernarium-cache.outputs.cache-hit != 'true'
@@ -27,8 +27,13 @@ jobs:
           GH="https://github"
           GH="${GH}.com"
           git clone --depth 1 --recursive "$GH/imxieyi/Kernarium.git" kernarium-src
-          mkdir -p kernarium-src/build && cd kernarium-src/build
+          cd kernarium-src
 
+          chmod +x dependencies/prepare.sh dependencies/build.sh
+          ./dependencies/prepare.sh
+          ./dependencies/build.sh ios-arm64
+
+          mkdir -p build && cd build
           cmake .. -G Ninja \
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
@@ -38,6 +43,7 @@ jobs:
 
           ninja
           find . -name "*.a" -exec cp {} "$GITHUB_WORKSPACE/Vendor/kernarium/lib/" \;
+          find "$GITHUB_WORKSPACE/kernarium-src/.build/dependencies" -name "*.a" -exec cp {} "$GITHUB_WORKSPACE/Vendor/kernarium/lib/" \; 2>/dev/null || true
           cp -r ../include/* "$GITHUB_WORKSPACE/Vendor/kernarium/include/" 2>/dev/null || true
           find ../src -name "*.h" -exec cp {} "$GITHUB_WORKSPACE/Vendor/kernarium/include/" 2>/dev/null || true
 
