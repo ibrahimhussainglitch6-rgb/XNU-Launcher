@@ -2,14 +2,24 @@ import Foundation
 
 @MainActor
 class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
+    static let rootfsDriveURL = "https://google.com"
+    static let kernelDriveURL = "https://google.com"
+    static let dtbDriveURL    = "https://google.com"
+    
     @Published var downloadProgress: Double = 0.0
     @Published var isDownloading = false
-    @Published var statusMessage = "Ready"
+    @Published var statusMessage = "Not Downloaded"
     @Published var hasLocalImage = false
     
     private var downloadTask: URLSessionDownloadTask?
+    private var downloadQueue: [(name: String, url: URL, dest: URL, expectedMB: Double)] = []
+    private var currentItemIndex = 0
+    private var currentExpectedMB: Double = 0
+    
     private lazy var session: URLSession = {
-        URLSession(configuration: .default, delegate: self, delegateQueue: .main)
+        let config = URLSessionConfiguration.default
+        config.waitsForConnectivity = true
+        return URLSession(configuration: config, delegate: self, delegateQueue: .main)
     }()
     
     var imagesDirectory: URL {
@@ -19,9 +29,9 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         return dir
     }
     
-    var diskImageURL: URL {
-        imagesDirectory.appendingPathComponent("ios16_7_16.qcow2")
-    }
+    var diskImageURL: URL { imagesDirectory.appendingPathComponent("ios16_7_16.qcow2") }
+    var kernelURL: URL    { imagesDirectory.appendingPathComponent("kernelcache.patched") }
+    var dtbURL: URL       { imagesDirectory.appendingPathComponent("devicetree.raw") }
     
     override init() {
         super.init()
@@ -29,53 +39,107 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
     
     func checkLocalFiles() {
-        hasLocalImage = FileManager.default.fileExists(atPath: diskImageURL.path)
-        statusMessage = hasLocalImage ? "iOS 16.7.16 Image Ready" : "No Disk Image Imported"
+        let hasDisk = FileManager.default.fileExists(atPath: diskImageURL.path)
+        let hasKern = FileManager.default.fileExists(atPath: kernelURL.path)
+        let hasDtb  = FileManager.default.fileExists(atPath: dtbURL.path)
+        hasLocalImage = hasDisk && hasKern && hasDtb
+        
+        if hasLocalImage,
+           let attrs = try? FileManager.default.attributesOfItem(atPath: diskImageURL.path),
+           let size = attrs[.size] as? Int64 {
+            let gb = Double(size) / 1_073_741_824.0
+            statusMessage = String(format: "All Ready (%.2f GB)", gb)
+        } else if hasDisk {
+            statusMessage = "Missing Kernel/DTB"
+        } else {
+            statusMessage = "Not Downloaded"
+        }
     }
     
-    func startDownload(from urlString: String) {
-        guard let url = URL(string: urlString) else {
+    func startDownload(from customRootURL: String = XNUEmuDownloader.rootfsDriveURL) {
+        let rootStr = customRootURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let uDtb  = URL(string: XNUEmuDownloader.dtbDriveURL),
+              let uKern = URL(string: XNUEmuDownloader.kernelDriveURL),
+              let uRoot = URL(string: rootStr.isEmpty ? XNUEmuDownloader.rootfsDriveURL : rootStr) else {
             statusMessage = "Invalid URL"
             return
         }
+        
+        downloadQueue = [
+            ("DeviceTree (1/3)", uDtb, dtbURL, 0.2),
+            ("XNU Kernel (2/3)", uKern, kernelURL, 48.6),
+            ("iOS 16 RootFS (3/3)", uRoot, diskImageURL, 4515.0)
+        ]
+        currentItemIndex = 0
         isDownloading = true
+        downloadNextInQueue()
+    }
+    
+    private func downloadNextInQueue() {
+        guard currentItemIndex < downloadQueue.count else {
+            isDownloading = false
+            checkLocalFiles()
+            return
+        }
+        let item = downloadQueue[currentItemIndex]
+        currentExpectedMB = item.expectedMB
         downloadProgress = 0
-        statusMessage = "Downloading image..."
-        downloadTask = session.downloadTask(with: url)
+        statusMessage = "\(item.name)..."
+        downloadTask = session.downloadTask(with: item.url)
         downloadTask?.resume()
+    }
+    
+    func cancelDownload() {
+        downloadTask?.cancel()
+        downloadQueue.removeAll()
+        isDownloading = false
+        statusMessage = "Cancelled"
     }
     
     func importLocalFile(from sourceURL: URL) {
         let accessed = sourceURL.startAccessingSecurityScopedResource()
         defer { if accessed { sourceURL.stopAccessingSecurityScopedResource() } }
         
+        let name = sourceURL.lastPathComponent.lowercased()
+        let dest: URL
+        if name.contains("kernel") {
+            dest = kernelURL
+        } else if name.contains("device") || name.contains("dtb") {
+            dest = dtbURL
+        } else {
+            dest = diskImageURL
+        }
+        
         do {
-            if FileManager.default.fileExists(atPath: diskImageURL.path) {
-                try FileManager.default.removeItem(at: diskImageURL)
+            if FileManager.default.fileExists(atPath: dest.path) {
+                try FileManager.default.removeItem(at: dest)
             }
-            try FileManager.default.copyItem(at: sourceURL, to: diskImageURL)
+            try FileManager.default.copyItem(at: sourceURL, to: dest)
             checkLocalFiles()
         } catch {
-            statusMessage = "Import failed: \(error.localizedDescription)"
+            statusMessage = "Import failed"
         }
     }
     
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        let progress = totalBytesExpectedToWrite > 0 ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) : 0
+        let writtenMB = Double(totalBytesWritten) / 1_048_576.0
         Task { @MainActor in
-            self.downloadProgress = progress
+            let expected = totalBytesExpectedToWrite > 0 ? Double(totalBytesExpectedToWrite) / 1_048_576.0 : self.currentExpectedMB
+            self.downloadProgress = min(writtenMB / max(expected, 0.1), 1.0)
+            let label = self.currentItemIndex < self.downloadQueue.count ? self.downloadQueue[self.currentItemIndex].name : "Downloading"
+            self.statusMessage = String(format: "%@: %.0f MB", label, writtenMB)
         }
     }
     
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        let dest = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-            .appendingPathComponent("VMImages/ios16_7_16.qcow2")
-        try? FileManager.default.removeItem(at: dest)
-        try? FileManager.default.moveItem(at: location, to: dest)
-        
         Task { @MainActor in
-            self.isDownloading = false
-            self.checkLocalFiles()
+            if self.currentItemIndex < self.downloadQueue.count {
+                let dest = self.downloadQueue[self.currentItemIndex].dest
+                try? FileManager.default.removeItem(at: dest)
+                try? FileManager.default.moveItem(at: location, to: dest)
+                self.currentItemIndex += 1
+                self.downloadNextInQueue()
+            }
         }
     }
 }
