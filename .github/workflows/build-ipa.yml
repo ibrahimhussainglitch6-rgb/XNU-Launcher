@@ -9,16 +9,22 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-26
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify Apple Silicon Host
+      - name: Verify Apple Silicon and Metal 4 SDK
         run: |
-          uname -m
+          set -euo pipefail
           test "$(uname -m)" = "arm64" || {
             echo "::error::The iOS network build requires an arm64 macOS runner"
+            exit 1
+          }
+          xcodebuild -version
+          sdk_path="$(xcrun --sdk macosx --show-sdk-path)"
+          test -f "$sdk_path/System/Library/Frameworks/Metal.framework/Headers/MTL4ArgumentTable.h" || {
+            echo "::error::The selected Xcode macOS SDK does not provide Metal 4 headers"
             exit 1
           }
 
@@ -36,20 +42,23 @@ jobs:
       - name: Install Host Build Tools
         run: brew install xcodegen cmake ninja meson pkg-config autoconf automake libtool
 
-      - name: Cache Kernarium iOS Static Runtime
+      - name: Cache Kernarium iOS Runtime
         uses: actions/cache@v4
         id: kernarium-cache
         with:
           path: Vendor/kernarium
-          key: kernarium-ios-arm64-v5
+          key: kernarium-ios-arm64-v6-xcode26
 
-      - name: Build Kernarium Static Library for iOS
+      - name: Build Kernarium Runtime for iOS
         if: steps.kernarium-cache.outputs.cache-hit != 'true'
         run: |
+          set -euo pipefail
           mkdir -p Vendor/kernarium/lib Vendor/kernarium/include
 
+          GH="https://github"
+          GH="${GH}.com"
           git clone --depth 1 --recursive \
-            "https://github.com/imxieyi/Kernarium.git" \
+            "$GH/imxieyi/Kernarium.git" \
             kernarium-src
           cd kernarium-src
 
@@ -67,20 +76,42 @@ jobs:
           cmake --preset kernarium-ios-device
           cmake --build --preset kernarium-ios-device
 
-          find .build/kernarium-runtime-ios-device -name "*.a" \
-            -exec cp {} "$GITHUB_WORKSPACE/Vendor/kernarium/lib/" \;
+          runtime_build="$PWD/.build/kernarium-runtime-ios-device"
+          lib_dest="$GITHUB_WORKSPACE/Vendor/kernarium/lib"
+          include_dest="$GITHUB_WORKSPACE/Vendor/kernarium/include"
 
-          find .build/kernarium-runtime-ios-device -name "*.framework" \
-            -exec cp -R {} "$GITHUB_WORKSPACE/Vendor/kernarium/lib/" \;
+          find "$runtime_build" -type d -name '*.framework' -prune -print0 |
+          while IFS= read -r -d '' framework; do
+            ditto "$framework" "$lib_dest/$(basename "$framework")"
+          done
 
-          find Kernarium -name "*.h" \
-            -exec cp {} "$GITHUB_WORKSPACE/Vendor/kernarium/include/" \;
+          find "$runtime_build" -type f -name '*.a' \
+            -exec cp -f {} "$lib_dest/" \;
+
+          find Kernarium -type f \
+            \( -name '*.h' -o -name '*.hpp' \) -print0 |
+          while IFS= read -r -d '' header; do
+            mkdir -p "$include_dest/$(dirname "$header")"
+            cp -f "$header" "$include_dest/$header"
+          done
+
+          test -d "$lib_dest/KRuntime_6_18_4K.framework" || {
+            echo "::error::The Kernarium iOS runtime framework was not produced"
+            exit 1
+          }
+
+      - name: Verify Kernarium Artifacts
+        run: |
+          test -d Vendor/kernarium/lib/KRuntime_6_18_4K.framework
+          test -f Vendor/kernarium/lib/KRuntime_6_18_4K.framework/Headers/KernariumRuntime.h
+          test -f Vendor/kernarium/include/Runtime/KernariumRuntime.h
 
       - name: Generate Xcode Project
         run: xcodegen generate
 
       - name: Build & Package IPA
         run: |
+          set -euo pipefail
           xcodebuild \
             -project XNULauncher.xcodeproj \
             -scheme XNULauncher \
@@ -91,7 +122,7 @@ jobs:
 
           mkdir -p Payload
           cp -r build/Release-iphoneos/XNULauncher.app Payload/
-          zip -r XNULauncher.ipa Payload
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload XNULauncher.ipa
 
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
