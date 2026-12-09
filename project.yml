@@ -19,6 +19,7 @@ targets:
       - XNULauncherApp.swift
       - DeviceCapability.swift
       - VMProfile.swift
+      - PackageManagerChoice.swift
       - XNUEmuDownloader.swift
       - CarouselLauncherView.swift
       - XNUSettingsView.swift

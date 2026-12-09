@@ -7,12 +7,13 @@ struct CarouselLauncherView: View {
     @State private var showFileImporter = false
     @State private var showSettingsSheet = false
     @State private var showImageAlert = false
-    
+
     @State private var allocatedRAMMB: Double = Double(DeviceCapability.safeGuestRAMMB)
     @State private var verboseBoot = true
     @State private var enableJailbreak = true
+    @State private var enableSileoTweaks = true
     @State private var packageManager: PackageManagerChoice = .both
-    
+
     var bullets: [String] {
         [
             "uses ios 16.7.16",
@@ -23,11 +24,11 @@ struct CarouselLauncherView: View {
             "doesn't use Gpu acceleration"
         ]
     }
-    
+
     var body: some View {
         ZStack {
             Color(hex: "#F6F8FA").ignoresSafeArea()
-            
+
             VStack(spacing: 14) {
                 HStack(spacing: 10) {
                     Button {
@@ -49,9 +50,9 @@ struct CarouselLauncherView: View {
                         .foregroundColor(downloader.hasLocalImage ? Color(hex: "#21555E") : Color(hex: "#1E293B"))
                         .clipShape(Capsule())
                     }
-                    
+
                     Spacer()
-                    
+
                     Button {
                         showSettingsSheet = true
                     } label: {
@@ -70,7 +71,7 @@ struct CarouselLauncherView: View {
                 }
                 .padding(.horizontal, 26)
                 .padding(.top, 8)
-                
+
                 if downloader.isDownloading {
                     VStack(spacing: 4) {
                         ProgressView(value: downloader.downloadProgress)
@@ -87,16 +88,13 @@ struct CarouselLauncherView: View {
                     }
                     .padding(.horizontal, 28)
                 }
-                
+
                 TabView(selection: $selectedPage) {
-                    ios16Card
-                        .tag(0)
-                    
-                    comingSoonCard
-                        .tag(1)
+                    ios16Card.tag(0)
+                    comingSoonCard.tag(1)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                
+
                 HStack(spacing: 8) {
                     ForEach(0..<2, id: \.self) { index in
                         Capsule()
@@ -117,25 +115,20 @@ struct CarouselLauncherView: View {
             XNUSettingsView(
                 allocatedRAMMB: $allocatedRAMMB,
                 verboseBoot: $verboseBoot,
-                enableJailbreak: $enableJailbreak,
-                packageManager: $packageManager,
+                enableSileoTweaks: $enableSileoTweaks,
                 downloader: downloader
             )
         }
         .alert("iOS 16.7.16 Files Missing", isPresented: $showImageAlert) {
-            Button("Download All (4 Files)") {
-                downloader.startDownload()
-            }
-            Button("Import from Files") {
-                showFileImporter = true
-            }
+            Button("Download All (4 Files)") { downloader.startDownload() }
+            Button("Import from Files") { showFileImporter = true }
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("Download the iOS 16.7.16 disk image, patched kernel, DeviceTree, and jailbreak bootstrap from Google Drive before starting.")
         }
         .fullScreenCover(isPresented: $isBooting) {
             VMConsoleView(
-                mode: enableJailbreak ? .jailbroken : .stock,
+                mode: enableJailbreak && enableSileoTweaks ? BootMode.jailbroken : BootMode.stock,
                 packageManager: packageManager,
                 ramMB: Int(allocatedRAMMB),
                 verbose: verboseBoot,
@@ -143,32 +136,17 @@ struct CarouselLauncherView: View {
             )
         }
     }
-        private var ios16Card: some View {
+
+    private var ios16Card: some View {
         VStack(spacing: 0) {
             ZStack {
                 LinearGradient(
-                    colors: [
-                        Color(hex: "#0D5C75"),
-                        Color(hex: "#2B8CBE"),
-                        Color(hex: "#E69F45"),
-                        Color(hex: "#1B6CA8")
-                    ],
+                    colors: [Color(hex: "#0D5C75"), Color(hex: "#2B8CBE"), Color(hex: "#E69F45"), Color(hex: "#1B6CA8")],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
-                
-                Circle()
-                    .fill(Color(hex: "#F4A261").opacity(0.65))
-                    .frame(width: 230, height: 230)
-                    .offset(x: 45, y: -25)
-                    .blur(radius: 14)
-                
-                Circle()
-                    .fill(Color(hex: "#2A9D8F").opacity(0.75))
-                    .frame(width: 200, height: 200)
-                    .offset(x: -75, y: 45)
-                    .blur(radius: 12)
-                
+                Circle().fill(Color(hex: "#F4A261").opacity(0.65)).frame(width: 230, height: 230).offset(x: 45, y: -25).blur(radius: 14)
+                Circle().fill(Color(hex: "#2A9D8F").opacity(0.75)).frame(width: 200, height: 200).offset(x: -75, y: 45).blur(radius: 12)
                 Text("IOS 16")
                     .font(.system(size: 46, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
@@ -176,15 +154,12 @@ struct CarouselLauncherView: View {
             }
             .frame(height: 175)
             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
-            
+
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(bullets, id: \.self) { item in
                     HStack(alignment: .top, spacing: 8) {
-                        Text("•")
-                            .font(.system(size: 14, weight: .bold))
-                        Text(item)
-                            .font(.system(size: 13.5, weight: .medium, design: .rounded))
-                            .fixedSize(horizontal: false, vertical: true)
+                        Text("•").font(.system(size: 14, weight: .bold))
+                        Text(item).font(.system(size: 13.5, weight: .medium, design: .rounded)).fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundColor(.white)
                 }
@@ -192,26 +167,21 @@ struct CarouselLauncherView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)
             .padding(.top, 16)
-            
+
             Spacer()
-            
+
             VStack(spacing: 8) {
                 HStack(spacing: 8) {
                     Image(systemName: enableJailbreak ? "lock.open.fill" : "lock.fill")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(enableJailbreak ? Color(hex: "#21555E") : .white.opacity(0.8))
-                    
                     Text(enableJailbreak ? "Jailbreak: ON" : "Jailbreak: OFF (Stock)")
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundColor(.white)
-                    
                     Spacer()
-                    
-                    Toggle("", isOn: $enableJailbreak.animation(.spring(response: 0.3, dampingFraction: 0.8)))
-                        .labelsHidden()
-                        .tint(Color(hex: "#31737E"))
+                    Toggle("", isOn: $enableJailbreak.animation(.spring(response: 0.3, dampingFraction: 0.8))).labelsHidden().tint(Color(hex: "#31737E"))
                 }
-                
+
                 if enableJailbreak {
                     HStack(spacing: 4) {
                         ForEach(PackageManagerChoice.allCases) { choice in
@@ -242,13 +212,9 @@ struct CarouselLauncherView: View {
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .padding(.horizontal, 14)
             .padding(.bottom, 10)
-            
+
             Button {
-                if downloader.hasLocalImage {
-                    isBooting = true
-                } else {
-                    showImageAlert = true
-                }
+                if downloader.hasLocalImage { isBooting = true } else { showImageAlert = true }
             } label: {
                 Text(enableJailbreak ? "Jailbreak & Start" : "Start")
                     .font(.system(size: 19, weight: .semibold, design: .rounded))
@@ -267,48 +233,23 @@ struct CarouselLauncherView: View {
         .shadow(color: .black.opacity(0.06), radius: 14, y: 6)
         .padding(.horizontal, 26)
     }
-    
+
     private var comingSoonCard: some View {
         VStack(spacing: 20) {
             Spacer()
-            
             ZStack {
-                Circle()
-                    .fill(Color(hex: "#31737E").opacity(0.15))
-                    .frame(width: 88, height: 88)
-                
-                Image(systemName: "sparkles")
-                    .font(.system(size: 34, weight: .medium))
-                    .foregroundColor(Color(hex: "#31737E"))
+                Circle().fill(Color(hex: "#31737E").opacity(0.15)).frame(width: 88, height: 88)
+                Image(systemName: "sparkles").font(.system(size: 34, weight: .medium)).foregroundColor(Color(hex: "#31737E"))
             }
-            
             VStack(spacing: 8) {
-                Text("Coming Soon")
-                    .font(.system(size: 28, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                
-                Text("More XNU & Linux environments\nare on the way.")
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.85))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
+                Text("Coming Soon").font(.system(size: 28, weight: .bold, design: .rounded)).foregroundColor(.white)
+                Text("More XNU & Linux environments\nare on the way.").font(.system(size: 15, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.85)).multilineTextAlignment(.center).padding(.horizontal, 24)
             }
-            
             Spacer()
-            
-            Text("Swipe back to launch iOS 16")
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundColor(.white.opacity(0.75))
-                .padding(.bottom, 24)
+            Text("Swipe back to launch iOS 16").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.75)).padding(.bottom, 24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            LinearGradient(
-                colors: [Color(hex: "#B8C6D4"), Color(hex: "#9FB1C2")],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        )
+        .background(LinearGradient(colors: [Color(hex: "#B8C6D4"), Color(hex: "#9FB1C2")], startPoint: .top, endPoint: .bottom))
         .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
         .shadow(color: .black.opacity(0.06), radius: 14, y: 6)
         .padding(.horizontal, 26)
@@ -326,4 +267,3 @@ extension Color {
         self.init(red: r, green: g, blue: b)
     }
 }
-

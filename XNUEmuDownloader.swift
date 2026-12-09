@@ -2,51 +2,51 @@ import Foundation
 
 @MainActor
 class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
-    static let rootfsDriveURL = "https://google.com"
-    static let kernelDriveURL = "https://google.com"
-    static let dtbDriveURL    = "https://google.com"
-    static let jbDriveURL     = "https://google.com"
-    
+    nonisolated static let rootfsDriveURL = "https://google.com"
+    nonisolated static let kernelDriveURL = "https://google.com"
+    nonisolated static let dtbDriveURL = "https://google.com"
+    nonisolated static let jbDriveURL = "https://google.com"
+
     @Published var downloadProgress: Double = 0.0
     @Published var isDownloading = false
     @Published var statusMessage = "Not Downloaded"
     @Published var hasLocalImage = false
-    
+
     private var downloadTask: URLSessionDownloadTask?
     private var downloadQueue: [(name: String, url: URL, dest: URL, expectedMB: Double)] = []
     private var currentItemIndex = 0
     private var currentExpectedMB: Double = 0
-    
+
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
         config.waitsForConnectivity = true
         return URLSession(configuration: config, delegate: self, delegateQueue: .main)
     }()
-    
+
     var imagesDirectory: URL {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let dir = appSupport.appendingPathComponent("VMImages", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
-    
+
     var diskImageURL: URL { imagesDirectory.appendingPathComponent("ios16_7_16.qcow2") }
-    var kernelURL: URL    { imagesDirectory.appendingPathComponent("kernelcache.patched") }
-    var dtbURL: URL       { imagesDirectory.appendingPathComponent("devicetree.raw") }
-    var jbDiskURL: URL    { imagesDirectory.appendingPathComponent("jb_bootstrap.qcow2") }
-    
+    var kernelURL: URL { imagesDirectory.appendingPathComponent("kernelcache.patched") }
+    var dtbURL: URL { imagesDirectory.appendingPathComponent("devicetree.raw") }
+    var jbDiskURL: URL { imagesDirectory.appendingPathComponent("jb_bootstrap.qcow2") }
+
     override init() {
         super.init()
         checkLocalFiles()
     }
-    
+
     func checkLocalFiles() {
         let hasDisk = FileManager.default.fileExists(atPath: diskImageURL.path)
         let hasKern = FileManager.default.fileExists(atPath: kernelURL.path)
-        let hasDtb  = FileManager.default.fileExists(atPath: dtbURL.path)
-        let hasJb   = FileManager.default.fileExists(atPath: jbDiskURL.path)
+        let hasDtb = FileManager.default.fileExists(atPath: dtbURL.path)
+        let hasJb = FileManager.default.fileExists(atPath: jbDiskURL.path)
         hasLocalImage = hasDisk && hasKern && hasDtb && hasJb
-        
+
         if hasLocalImage,
            let attrs = try? FileManager.default.attributesOfItem(atPath: diskImageURL.path),
            let size = attrs[.size] as? Int64 {
@@ -58,17 +58,17 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
             statusMessage = "Not Downloaded"
         }
     }
-    
+
     func startDownload(from customRootURL: String = XNUEmuDownloader.rootfsDriveURL) {
         let rootStr = customRootURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let uDtb  = URL(string: XNUEmuDownloader.dtbDriveURL),
+        guard let uDtb = URL(string: XNUEmuDownloader.dtbDriveURL),
               let uKern = URL(string: XNUEmuDownloader.kernelDriveURL),
-              let uJb   = URL(string: XNUEmuDownloader.jbDriveURL),
+              let uJb = URL(string: XNUEmuDownloader.jbDriveURL),
               let uRoot = URL(string: rootStr.isEmpty ? XNUEmuDownloader.rootfsDriveURL : rootStr) else {
             statusMessage = "Invalid URL"
             return
         }
-        
+
         downloadQueue = [
             ("DeviceTree (1/4)", uDtb, dtbURL, 0.2),
             ("XNU Kernel (2/4)", uKern, kernelURL, 48.6),
@@ -79,7 +79,7 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         isDownloading = true
         downloadNextInQueue()
     }
-    
+
     private func downloadNextInQueue() {
         guard currentItemIndex < downloadQueue.count else {
             isDownloading = false
@@ -93,41 +93,34 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         downloadTask = session.downloadTask(with: item.url)
         downloadTask?.resume()
     }
-    
+
     func cancelDownload() {
         downloadTask?.cancel()
         downloadQueue.removeAll()
         isDownloading = false
         statusMessage = "Cancelled"
     }
-    
+
     func importLocalFile(from sourceURL: URL) {
         let accessed = sourceURL.startAccessingSecurityScopedResource()
         defer { if accessed { sourceURL.stopAccessingSecurityScopedResource() } }
-        
+
         let name = sourceURL.lastPathComponent.lowercased()
         let dest: URL
-        if name.contains("kernel") {
-            dest = kernelURL
-        } else if name.contains("device") || name.contains("dtb") {
-            dest = dtbURL
-        } else if name.contains("jb") || name.contains("bootstrap") {
-            dest = jbDiskURL
-        } else {
-            dest = diskImageURL
-        }
-        
+        if name.contains("kernel") { dest = kernelURL }
+        else if name.contains("device") || name.contains("dtb") { dest = dtbURL }
+        else if name.contains("jb") || name.contains("bootstrap") { dest = jbDiskURL }
+        else { dest = diskImageURL }
+
         do {
-            if FileManager.default.fileExists(atPath: dest.path) {
-                try FileManager.default.removeItem(at: dest)
-            }
+            if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
             try FileManager.default.copyItem(at: sourceURL, to: dest)
             checkLocalFiles()
         } catch {
             statusMessage = "Import failed"
         }
     }
-    
+
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
         let writtenMB = Double(totalBytesWritten) / 1_048_576.0
         Task { @MainActor in
@@ -137,7 +130,7 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
             self.statusMessage = String(format: "%@: %.0f MB", label, writtenMB)
         }
     }
-    
+
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         Task { @MainActor in
             if self.currentItemIndex < self.downloadQueue.count {
