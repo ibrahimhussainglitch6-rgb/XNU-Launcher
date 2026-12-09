@@ -1,11 +1,14 @@
 name: XNULauncher
+
 options:
   bundleIdPrefix: com.custom.xnulauncher
+
 targets:
   XNULauncher:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
+
     sources:
       - path: .
         excludes:
@@ -14,12 +17,21 @@ targets:
           - "kernarium-src/**"
           - "project.yml"
           - "Entitlements.plist"
+
+    dependencies:
+      - framework: Vendor/kernarium/lib/KRuntime_6_18_4K.framework
+        embed: true
+
     settings:
       base:
         CODE_SIGN_ENTITLEMENTS: Entitlements.plist
         SWIFT_OBJC_BRIDGING_HEADER: QEMUBridge.h
+
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        HEADER_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Vendor/kernarium/include"
+
+        HEADER_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Vendor/kernarium/include $(PROJECT_DIR)/Vendor/kernarium/lib/KRuntime_6_18_4K.framework/Headers"
         LIBRARY_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Vendor/kernarium/lib"
-        OTHER_LDFLAGS: "$(inherited) -ObjC -lc++ -lz"
+        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Vendor/kernarium/lib"
+
+        OTHER_LDFLAGS: "$(inherited) -ObjC -lc++ -lz -framework KRuntime_6_18_4K"
