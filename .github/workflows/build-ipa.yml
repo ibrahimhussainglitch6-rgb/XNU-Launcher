@@ -1,64 +1,26 @@
-name: Build Full XNULauncher IPA (Kernarium)
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
-
-jobs:
-  build:
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Host Build Tools
-        run: brew install xcodegen cmake ninja meson pkg-config autoconf automake libtool
-
-      - name: Cache Kernarium iOS Static Runtime
-        uses: actions/cache@v4
-        id: kernarium-cache
-        with:
-          path: Vendor/kernarium
-          key: kernarium-ios-arm64-v3
-
-      - name: Build Kernarium Static Library for iOS
-        if: steps.kernarium-cache.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p Vendor/kernarium/lib Vendor/kernarium/include
-          GH="https://github"
-          GH="${GH}.com"
-          git clone --depth 1 --recursive "$GH/imxieyi/Kernarium.git" kernarium-src
-          cd kernarium-src
-
-          chmod +x dependencies/prepare.sh dependencies/build.sh
-          ./dependencies/prepare.sh --platform ios --arch arm64 || ./dependencies/prepare.sh
-          ./dependencies/build.sh --platform ios --arch arm64 || ./dependencies/build.sh --help
-
-          mkdir -p build && cd build
-          cmake .. -G Ninja \
-            -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_OSX_ARCHITECTURES=arm64 \
-            -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_SHARED_LIBS=OFF
-
-          ninja
-          find . -name "*.a" -exec cp {} "$GITHUB_WORKSPACE/Vendor/kernarium/lib/" \;
-          find "$GITHUB_WORKSPACE/kernarium-src/.build/dependencies" -name "*.a" -exec cp {} "$GITHUB_WORKSPACE/Vendor/kernarium/lib/" \; 2>/dev/null || true
-          cp -r ../include/* "$GITHUB_WORKSPACE/Vendor/kernarium/include/" 2>/dev/null || true
-          find ../src -name "*.h" -exec cp {} "$GITHUB_WORKSPACE/Vendor/kernarium/include/" 2>/dev/null || true
-
-      - name: Generate Xcode Project
-        run: xcodegen generate
-
-      - name: Build & Package IPA
-        run: |
-          xcodebuild -project XNULauncher.xcodeproj -scheme XNULauncher -sdk iphoneos -configuration Release CODE_SIGN_ALLOWED=NO build
-          mkdir -p Payload
-          cp -r build/Release-iphoneos/XNULauncher.app Payload/
-          zip -r XNULauncher.ipa Payload
-
-      - name: Upload IPA Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: XNULauncher-IPA
-          path: XNULauncher.ipa
+name: XNULauncher
+options:
+  bundleIdPrefix: com.custom.xnulauncher
+targets:
+  XNULauncher:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: .
+        excludes:
+          - ".github/**"
+          - "Vendor/**"
+          - "kernarium-src/**"
+          - "project.yml"
+          - "Entitlements.plist"
+    settings:
+      base:
+        CODE_SIGN_ENTITLEMENTS: Entitlements.plist
+        SWIFT_OBJC_BRIDGING_HEADER: QEMUBridge.h
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        HEADER_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Vendor/kernarium/include"
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Vendor/kernarium/lib"
+        FRAMEWORK_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Vendor/kernarium/lib"
+        OTHER_LDFLAGS: "$(inherited) -ObjC -lc++ -lz"
