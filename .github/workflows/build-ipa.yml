@@ -1,4 +1,5 @@
 name: Build Full XNULauncher IPA (Kernarium)
+
 on:
   push:
     branches:
@@ -8,9 +9,18 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
+
     steps:
       - uses: actions/checkout@v4
+
+      - name: Verify Apple Silicon Host
+        run: |
+          uname -m
+          test "$(uname -m)" = "arm64" || {
+            echo "::error::The iOS network build requires an arm64 macOS runner"
+            exit 1
+          }
 
       - name: Install Host Build Tools
         run: brew install xcodegen cmake ninja meson pkg-config autoconf automake libtool
@@ -20,18 +30,22 @@ jobs:
         id: kernarium-cache
         with:
           path: Vendor/kernarium
-          key: kernarium-ios-arm64-v4
+          key: kernarium-ios-arm64-v5
 
       - name: Build Kernarium Static Library for iOS
         if: steps.kernarium-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p Vendor/kernarium/lib Vendor/kernarium/include
-          GH="https://github"
-          GH="${GH}.com"
-          git clone --depth 1 --recursive "$GH/imxieyi/Kernarium.git" kernarium-src
+
+          git clone --depth 1 --recursive \
+            "https://github.com/imxieyi/Kernarium.git" \
+            kernarium-src
           cd kernarium-src
 
-          chmod +x dependencies/prepare.sh dependencies/build-ios-network.sh dependencies/build-apple-gpu.sh
+          chmod +x \
+            dependencies/prepare.sh \
+            dependencies/build-ios-network.sh \
+            dependencies/build-apple-gpu.sh
 
           ./dependencies/prepare.sh --product ios-network
           ./dependencies/build-ios-network.sh --platform ios --jobs 8
@@ -44,6 +58,7 @@ jobs:
 
           find .build/kernarium-runtime-ios-device -name "*.a" \
             -exec cp {} "$GITHUB_WORKSPACE/Vendor/kernarium/lib/" \;
+
           find .build/kernarium-runtime-ios-device -name "*.framework" \
             -exec cp -R {} "$GITHUB_WORKSPACE/Vendor/kernarium/lib/" \;
 
@@ -55,7 +70,14 @@ jobs:
 
       - name: Build & Package IPA
         run: |
-          xcodebuild -project XNULauncher.xcodeproj -scheme XNULauncher -sdk iphoneos -configuration Release CODE_SIGN_ALLOWED=NO build
+          xcodebuild \
+            -project XNULauncher.xcodeproj \
+            -scheme XNULauncher \
+            -sdk iphoneos \
+            -configuration Release \
+            CODE_SIGN_ALLOWED=NO \
+            build
+
           mkdir -p Payload
           cp -r build/Release-iphoneos/XNULauncher.app Payload/
           zip -r XNULauncher.ipa Payload
