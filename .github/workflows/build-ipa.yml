@@ -22,6 +22,17 @@ jobs:
             exit 1
           }
 
+      - name: Set Up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python Build Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install Mako packaging PyYAML
+          python -c "import mako, packaging, yaml; print('Python build dependencies are ready')"
+
       - name: Install Host Build Tools
         run: brew install xcodegen cmake ninja meson pkg-config autoconf automake libtool
 
