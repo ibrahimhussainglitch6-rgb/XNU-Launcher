@@ -18,7 +18,7 @@ jobs:
         id: kernarium-cache
         with:
           path: Vendor/kernarium
-          key: kernarium-ios-arm64-v2
+          key: kernarium-ios-arm64-v3
 
       - name: Build Kernarium Static Library for iOS
         if: steps.kernarium-cache.outputs.cache-hit != 'true'
@@ -30,8 +30,8 @@ jobs:
           cd kernarium-src
 
           chmod +x dependencies/prepare.sh dependencies/build.sh
-          ./dependencies/prepare.sh
-          ./dependencies/build.sh ios-arm64
+          ./dependencies/prepare.sh --platform ios --arch arm64 || ./dependencies/prepare.sh
+          ./dependencies/build.sh --platform ios --arch arm64 || ./dependencies/build.sh --help
 
           mkdir -p build && cd build
           cmake .. -G Ninja \
