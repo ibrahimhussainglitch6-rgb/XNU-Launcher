@@ -10,13 +10,13 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
     static func driveURL(for fileID: String) -> URL {
         var comps = URLComponents()
         comps.scheme = "https"
-        comps.host = "https://google.com"
-        comps.path = "/download"
+        comps.host = "drive.google.com"
+        comps.path = "/uc"
         comps.queryItems = [
-            URLQueryItem(name: "id", value: fileID),
             URLQueryItem(name: "export", value: "download"),
-            URLQueryItem(name: "confirm", value: "t")
+            URLQueryItem(name: "id", value: fileID)
         ]
+        // These fixed components always form a valid URL.
         return comps.url!
     }
     
