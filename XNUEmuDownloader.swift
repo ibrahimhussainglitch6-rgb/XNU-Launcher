@@ -74,8 +74,9 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         }
     }
     
-    func startDownload(from customRootURL: String = XNUEmuDownloader.rootfsDriveURL) {
-        let rootStr = customRootURL.trimmingCharacters(in: .whitespacesAndNewlines)
+    func startDownload(from customRootURL: String? = nil) {
+        let rootStr = (customRootURL ?? XNUEmuDownloader.rootfsDriveURL)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         let uRoot = URL(string: rootStr.isEmpty ? XNUEmuDownloader.rootfsDriveURL : rootStr) ?? XNUEmuDownloader.driveURL(for: XNUEmuDownloader.rootfsFileID)
         let uDtb  = XNUEmuDownloader.driveURL(for: XNUEmuDownloader.dtbFileID)
         let uKern = XNUEmuDownloader.driveURL(for: XNUEmuDownloader.kernelFileID)
