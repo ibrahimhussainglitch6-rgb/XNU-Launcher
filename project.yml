@@ -1,38 +1,25 @@
 name: XNULauncher
 options:
   bundleIdPrefix: com.custom.xnulauncher
-settings:
-  base:
-    GENERATE_INFOPLIST_FILE: YES
-    INFOPLIST_KEY_CFBundleDisplayName: XNULauncher
-    INFOPLIST_KEY_CFBundleName: XNULauncher
-    INFOPLIST_KEY_CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
-    INFOPLIST_KEY_UILaunchScreen_Generation: YES
-    INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
-    SWIFT_VERSION: 5.0
 targets:
   XNULauncher:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
     sources:
-      - XNULauncherApp.swift
-      - DeviceCapability.swift
-      - VMProfile.swift
-      - PackageManagerChoice.swift
-      - XNUEmuDownloader.swift
-      - CarouselLauncherView.swift
-      - XNUSettingsView.swift
-      - VMConsoleView.swift
-      - QEMUBridge.h
-      - QEMUBridge.m
+      - path: .
+        excludes:
+          - ".github/**"
+          - "Vendor/**"
+          - "kernarium-src/**"
+          - "project.yml"
+          - "Entitlements.plist"
     settings:
       base:
         CODE_SIGN_ENTITLEMENTS: Entitlements.plist
         SWIFT_OBJC_BRIDGING_HEADER: QEMUBridge.h
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: XNULauncher
-        INFOPLIST_KEY_CFBundleName: XNULauncher
-        INFOPLIST_KEY_CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        HEADER_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Vendor/kernarium/include"
+        LIBRARY_SEARCH_PATHS: "$(inherited) $(PROJECT_DIR)/Vendor/kernarium/lib"
+        OTHER_LDFLAGS: "$(inherited) -ObjC -lc++ -lz"
