@@ -1,4 +1,4 @@
-name: Build Unsigned IPA
+name: Build Full XNULauncher IPA (Kernarium)
 on:
   push:
     branches: [ main ]
@@ -9,16 +9,48 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: brew install xcodegen
+
+      - name: Install Host Build Tools
+        run: brew install xcodegen cmake ninja
+
+      - name: Cache Kernarium iOS Static Runtime
+        uses: actions/cache@v4
+        id: kernarium-cache
+        with:
+          path: Vendor/kernarium
+          key: kernarium-ios-arm64-v1
+
+      - name: Build Kernarium Static Library for iOS
+        if: steps.kernarium-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p Vendor/kernarium/lib Vendor/kernarium/include
+          GH="https://github"
+          GH="${GH}.com"
+          git clone --depth 1 --recursive "$GH/imxieyi/Kernarium.git" kernarium-src
+          mkdir -p kernarium-src/build && cd kernarium-src/build
+
+          cmake .. -G Ninja \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_SHARED_LIBS=OFF
+
+          ninja
+          find . -name "*.a" -exec cp {} "$GITHUB_WORKSPACE/Vendor/kernarium/lib/" \;
+          cp -r ../include/* "$GITHUB_WORKSPACE/Vendor/kernarium/include/" 2>/dev/null || true
+          find ../src -name "*.h" -exec cp {} "$GITHUB_WORKSPACE/Vendor/kernarium/include/" 2>/dev/null || true
+
       - name: Generate Xcode Project
         run: xcodegen generate
+
       - name: Build & Package IPA
         run: |
-          xcodebuild -project XNULauncher.xcodeproj -scheme XNULauncher -sdk iphoneos -configuration Release CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO SYMROOT=$(pwd)/build build
+          xcodebuild -project XNULauncher.xcodeproj -scheme XNULauncher -sdk iphoneos -configuration Release CODE_SIGN_ALLOWED=NO build
           mkdir -p Payload
           cp -r build/Release-iphoneos/XNULauncher.app Payload/
           zip -r XNULauncher.ipa Payload
+
       - name: Upload IPA Artifact
         uses: actions/upload-artifact@v4
         with:
