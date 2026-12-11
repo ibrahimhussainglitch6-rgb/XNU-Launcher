@@ -94,6 +94,8 @@ jobs:
             dependencies/build-kernel-host-tools.sh \
             kernel/mainline-6.18/scripts/prepare-source.sh \
             kernel/mainline-6.18/build/build-kernel.sh
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
           ./dependencies/prepare.sh --product kernel-host-tools
           ./dependencies/prepare.sh \
             --archive-manifest dependencies/kernel-host-tools/archives.tsv
