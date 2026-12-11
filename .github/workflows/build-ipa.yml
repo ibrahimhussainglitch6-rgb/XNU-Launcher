@@ -81,7 +81,7 @@ jobs:
 
           image="$RUNNER_TEMP/kernarium-kernel-source.sparseimage"
           echo "Creating case-sensitive APFS source image: $image"
-          hdiutil create -size 40g -type SPARSE -fs APFSX \
+          hdiutil create -size 40g -type SPARSE -fs "Case-sensitive APFS" \
             -volname KernariumKernel "$image"
           echo "Attaching case-sensitive APFS source image"
           hdiutil attach -nobrowse "$image"
