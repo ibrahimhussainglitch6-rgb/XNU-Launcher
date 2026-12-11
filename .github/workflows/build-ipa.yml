@@ -80,9 +80,11 @@ jobs:
           cd kernarium-src
 
           image="$RUNNER_TEMP/kernarium-kernel-source.sparseimage"
-          hdiutil create -quiet -size 40g -type SPARSE -fs APFSX \
+          echo "Creating case-sensitive APFS source image: $image"
+          hdiutil create -size 40g -type SPARSE -fs APFSX \
             -volname KernariumKernel "$image"
-          hdiutil attach -quiet -nobrowse "$image"
+          echo "Attaching case-sensitive APFS source image"
+          hdiutil attach -nobrowse "$image"
           kernel_source="/Volumes/KernariumKernel/linux"
           trap 'hdiutil detach /Volumes/KernariumKernel >/dev/null' EXIT
           export PATH="$(brew --prefix llvm)/bin:$(brew --prefix make)/bin:$(brew --prefix flex)/bin:$(brew --prefix bison)/bin:$PATH"
