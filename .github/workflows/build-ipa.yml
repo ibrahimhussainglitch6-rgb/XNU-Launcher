@@ -40,14 +40,14 @@ jobs:
           python -c "import mako, packaging, yaml; print('Python build dependencies are ready')"
 
       - name: Install Host Build Tools
-        run: brew install xcodegen cmake ninja meson pkg-config autoconf automake libtool
+        run: brew install xcodegen cmake ninja meson pkg-config autoconf automake libtool llvm make flex bison rsync
 
       - name: Cache Kernarium iOS Runtime
         uses: actions/cache@v4
         id: kernarium-cache
         with:
           path: Vendor/kernarium
-          key: kernarium-ios-arm64-v6-xcode26
+          key: kernarium-ios-arm64-v7-xcode26
 
       - name: Build Kernarium Runtime for iOS
         if: steps.kernarium-cache.outputs.cache-hit != 'true'
@@ -73,6 +73,62 @@ jobs:
           ./dependencies/prepare.sh --product apple-gpu-vulkan-experiment
           ./dependencies/build-apple-gpu.sh --platform ios --jobs 8
 
+      - name: Build Compatible Mainline Kernel Artifact
+        if: steps.kernarium-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          cd kernarium-src
+
+          image="$RUNNER_TEMP/kernarium-kernel-source.sparseimage"
+          hdiutil create -quiet -size 40g -type SPARSE -fs APFSX \
+            -volname KernariumKernel "$image"
+          hdiutil attach -quiet -nobrowse "$image"
+          kernel_source="/Volumes/KernariumKernel/linux"
+          trap 'hdiutil detach /Volumes/KernariumKernel >/dev/null' EXIT
+          export PATH="$(brew --prefix llvm)/bin:$(brew --prefix make)/bin:$(brew --prefix flex)/bin:$(brew --prefix bison)/bin:$PATH"
+          mkdir -p "$kernel_source"
+          printf 'UML_KERNEL_SOURCE_DIR=%s\n' "$kernel_source" \
+            > kernel/mainline-6.18/source-location.conf
+
+          chmod +x \
+            dependencies/build-kernel-host-tools.sh \
+            kernel/mainline-6.18/scripts/prepare-source.sh \
+            kernel/mainline-6.18/build/build-kernel.sh
+          ./dependencies/prepare.sh --product kernel-host-tools
+          ./dependencies/prepare.sh \
+            --archive-manifest dependencies/kernel-host-tools/archives.tsv
+          ./dependencies/build-kernel-host-tools.sh --jobs 8
+          ./kernel/mainline-6.18/scripts/prepare-source.sh
+
+          llvm_prefix="$(brew --prefix llvm)"
+          export UML_KERNEL_CC="$llvm_prefix/bin/clang"
+          export UML_KERNEL_HOST_CC="$llvm_prefix/bin/clang"
+          export UML_KERNEL_LD="$llvm_prefix/bin/ld.lld"
+          export UML_KERNEL_MAKE="$(brew --prefix make)/bin/gmake"
+          export UML_KERNEL_LLVM=1
+
+          kernel_build="$PWD/.build/kernel-build/mainline-6.18-arm64"
+          ./kernel/mainline-6.18/build/build-kernel.sh \
+            --slice arm64 --build "$kernel_build" --jobs 8
+
+          release_id="$(sed -n \
+            "s/^UML_KERNEL_ARTIFACT_RELEASE_ID='\\(.*\\)'$/\\1/p" \
+            kernel/mainline-6.18/artifacts/accepted-4k.env)"
+          test -n "$release_id"
+          mkdir -p "$PWD/.build/kernel/artifacts"
+          python3 kernel/mainline-6.18/build/publish-artifact.py \
+            --source "$kernel_source" \
+            --build "$kernel_build" \
+            --slice arm64 \
+            --output-root "$PWD/.build/kernel/artifacts" \
+            --release-id "$release_id" \
+            --objcopy "$llvm_prefix/bin/llvm-objcopy"
+
+      - name: Build Kernarium iOS Runtime
+        if: steps.kernarium-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          cd kernarium-src
           cmake --preset kernarium-ios-device
           cmake --build --preset kernarium-ios-device
 
