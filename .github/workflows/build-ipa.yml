@@ -161,6 +161,21 @@ jobs:
           git -C kernarium-src submodule update --init --recursive
           cd kernarium-src
 
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("darwin/device/gpu/native_display_ios.mm")
+          source = path.read_text()
+          old = (
+              "    if (@available(iOS 27.0, *))\\n"
+              "        return [scene displayLinkWithTarget:target selector:selector];\\n"
+          )
+          if old not in source:
+              raise SystemExit("expected iOS 27 display-link branch not found")
+          source = source.replace(old, "")
+          path.write_text(source)
+          PY
+
           chmod +x \
             dependencies/prepare.sh \
             dependencies/build-ios-network.sh \
