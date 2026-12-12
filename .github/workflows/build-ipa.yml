@@ -13,6 +13,7 @@ jobs:
 
     outputs:
       kernarium_sha: ${{ steps.revision.outputs.sha }}
+      boot_base_sha: ${{ steps.boot-base-descriptor.outputs.sha }}
 
     steps:
       - name: Check Out Kernarium
@@ -53,15 +54,45 @@ jobs:
             --jobs "$(nproc)" \
             --product boot-base-aarch64
 
+          python3 - <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+
+          output = Path(os.environ["RUNNER_TEMP"]) / "kernarium-starter-release"
+          archive = output / "uml-boot-base-aarch64.cpio.gz"
+          descriptor = Path("tools/rootfs/boot-ramdisk/accepted-aarch64.env")
+          sha = hashlib.sha256(archive.read_bytes()).hexdigest()
+
+          lines = []
+          for line in descriptor.read_text().splitlines():
+              if line.startswith("UML_BOOT_BASE_SIZE="):
+                  lines.append(f"UML_BOOT_BASE_SIZE={archive.stat().st_size}")
+              elif line.startswith("UML_BOOT_BASE_SHA256="):
+                  lines.append(f"UML_BOOT_BASE_SHA256='{sha}'")
+              else:
+                  lines.append(line)
+          descriptor.write_text("\n".join(lines) + "\n")
+          (output / "accepted-aarch64.env").write_text("\n".join(lines) + "\n")
+          PY
+
           python3 tools/rootfs/boot-ramdisk/verify_base.py \
             --descriptor tools/rootfs/boot-ramdisk/accepted-aarch64.env \
             --archive "$output/uml-boot-base-aarch64.cpio.gz"
+
+      - name: Record Boot-Base Descriptor
+        id: boot-base-descriptor
+        run: |
+          sha="$(sha256sum "$RUNNER_TEMP/kernarium-starter-release/uml-boot-base-aarch64.cpio.gz" | cut -d' ' -f1)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: Upload Accepted AArch64 Boot Base
         uses: actions/upload-artifact@v4
         with:
           name: accepted-aarch64-boot-base
-          path: ${{ runner.temp }}/kernarium-starter-release/uml-boot-base-aarch64.cpio.gz
+          path: |
+            ${{ runner.temp }}/kernarium-starter-release/uml-boot-base-aarch64.cpio.gz
+            ${{ runner.temp }}/kernarium-starter-release/accepted-aarch64.env
           if-no-files-found: error
 
   build:
@@ -110,7 +141,7 @@ jobs:
         id: kernarium-cache
         with:
           path: Vendor/kernarium
-          key: kernarium-ios-arm64-v8-xcode26-${{ needs.boot-base.outputs.kernarium_sha }}
+          key: kernarium-ios-arm64-v8-xcode26-${{ needs.boot-base.outputs.kernarium_sha }}-${{ needs.boot-base.outputs.boot_base_sha }}
 
       - name: Build Kernarium Runtime for iOS
         if: steps.kernarium-cache.outputs.cache-hit != 'true'
@@ -245,6 +276,8 @@ jobs:
           mkdir -p "$(dirname "$boot_base_archive")"
           cp "$RUNNER_TEMP/accepted-aarch64-boot-base/uml-boot-base-aarch64.cpio.gz" \
             "$boot_base_archive"
+          cp "$RUNNER_TEMP/accepted-aarch64-boot-base/accepted-aarch64.env" \
+            "$boot_base_descriptor"
           python3 tools/rootfs/boot-ramdisk/verify_base.py \
             --descriptor "$boot_base_descriptor" \
             --archive "$boot_base_archive"
