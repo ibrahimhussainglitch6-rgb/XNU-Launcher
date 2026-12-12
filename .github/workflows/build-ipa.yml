@@ -163,16 +163,20 @@ jobs:
 
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           path = Path("darwin/device/gpu/native_display_ios.mm")
           source = path.read_text()
-          old = (
-              "    if (@available(iOS 27.0, *))\\n"
-              "        return [scene displayLinkWithTarget:target selector:selector];\\n"
+          source, replacements = re.subn(
+              r'    if \(@available\(iOS 27\.0, \*\)\)\n'
+              r'        return \[scene displayLinkWithTarget:target selector:selector\];\n',
+              "",
+              source,
           )
-          if old not in source:
-              raise SystemExit("expected iOS 27 display-link branch not found")
-          source = source.replace(old, "")
+          if replacements != 1:
+              raise SystemExit(
+                  f"expected one iOS 27 display-link branch, found {replacements}"
+              )
           path.write_text(source)
           PY
 
