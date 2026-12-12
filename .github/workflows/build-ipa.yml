@@ -158,9 +158,14 @@ jobs:
             kernel/mainline-6.18/build/build-kernel.sh
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          ./dependencies/prepare.sh --product kernel-host-tools
-          ./dependencies/prepare.sh \
-            --archive-manifest dependencies/kernel-host-tools/archives.tsv
+          git config --global http.version HTTP/1.1
+          for try in 1 2 3 4; do
+            ./dependencies/prepare.sh --product kernel-host-tools && \
+            ./dependencies/prepare.sh --archive-manifest dependencies/kernel-host-tools/archives.tsv && break
+            echo "Retrying Savannah fetch ($try/4)..."
+            sleep 15
+          done
+
           ./dependencies/build-kernel-host-tools.sh --jobs 8
           ./kernel/mainline-6.18/scripts/prepare-source.sh
 
