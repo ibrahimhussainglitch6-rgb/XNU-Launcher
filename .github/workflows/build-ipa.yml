@@ -40,7 +40,7 @@ jobs:
           python -c "import mako, packaging, yaml; print('Python build dependencies are ready')"
 
       - name: Install Host Build Tools
-        run: brew install xcodegen cmake ninja meson pkg-config autoconf automake libtool llvm make flex bison rsync
+        run: brew install xcodegen cmake ninja meson pkg-config autoconf automake libtool llvm lld make flex bison rsync
 
       - name: Cache Kernarium iOS Runtime
         uses: actions/cache@v4
