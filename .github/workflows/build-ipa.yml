@@ -8,11 +8,67 @@ on:
   workflow_dispatch:
 
 jobs:
+  boot-base:
+    runs-on: ubuntu-24.04-arm
+
+    outputs:
+      kernarium_sha: ${{ steps.revision.outputs.sha }}
+
+    steps:
+      - name: Check Out Kernarium
+        uses: actions/checkout@v4
+        with:
+          repository: imxieyi/Kernarium
+          ref: main
+          path: kernarium-src
+
+      - name: Record Kernarium Revision
+        id: revision
+        run: echo "sha=$(git -C kernarium-src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Install Starter Build Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential cpio curl debootstrap e2fsprogs file \
+            flex gdisk gzip libelf-dev libncurses-dev libssl-dev patch perl \
+            python3 rsync tar unzip wget xz-utils
+
+      - name: Build and Verify Accepted AArch64 Boot Base
+        run: |
+          set -euo pipefail
+          cd kernarium-src
+
+          output="$RUNNER_TEMP/kernarium-starter-release"
+          ./tools/rootfs/starter/build-all.sh \
+            --work "$RUNNER_TEMP/kernarium-starter-work" \
+            --output "$output" \
+            --jobs "$(nproc)" \
+            --product boot-base-aarch64
+
+          python3 tools/rootfs/boot-ramdisk/verify_base.py \
+            --descriptor tools/rootfs/boot-ramdisk/accepted-aarch64.env \
+            --archive "$output/uml-boot-base-aarch64.cpio.gz"
+
+      - name: Upload Accepted AArch64 Boot Base
+        uses: actions/upload-artifact@v4
+        with:
+          name: accepted-aarch64-boot-base
+          path: ${{ runner.temp }}/kernarium-starter-release/uml-boot-base-aarch64.cpio.gz
+          if-no-files-found: error
+
   build:
     runs-on: macos-26
+    needs: boot-base
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download Accepted AArch64 Boot Base
+        uses: actions/download-artifact@v4
+        with:
+          name: accepted-aarch64-boot-base
+          path: ${{ runner.temp }}/accepted-aarch64-boot-base
 
       - name: Verify Apple Silicon and Metal 4 SDK
         run: |
@@ -60,6 +116,11 @@ jobs:
           git clone --depth 1 --recursive \
             "$GH/imxieyi/Kernarium.git" \
             kernarium-src
+          git -C kernarium-src fetch --depth 1 origin \
+            "${{ needs.boot-base.outputs.kernarium_sha }}"
+          git -C kernarium-src checkout --detach \
+            "${{ needs.boot-base.outputs.kernarium_sha }}"
+          git -C kernarium-src submodule update --init --recursive
           cd kernarium-src
 
           chmod +x \
@@ -168,6 +229,19 @@ jobs:
         run: |
           set -euo pipefail
           cd kernarium-src
+          boot_base_descriptor="tools/rootfs/boot-ramdisk/accepted-aarch64.env"
+          boot_base_release="$(sed -n \
+            "s/^UML_BOOT_BASE_RELEASE='\\(.*\\)'$/\\1/p" \
+            "$boot_base_descriptor")"
+          test -n "$boot_base_release"
+          boot_base_archive=".build/rootfs/$boot_base_release/uml-boot-base-aarch64.cpio.gz"
+          mkdir -p "$(dirname "$boot_base_archive")"
+          cp "$RUNNER_TEMP/accepted-aarch64-boot-base/uml-boot-base-aarch64.cpio.gz" \
+            "$boot_base_archive"
+          python3 tools/rootfs/boot-ramdisk/verify_base.py \
+            --descriptor "$boot_base_descriptor" \
+            --archive "$boot_base_archive"
+
           cmake --preset kernarium-ios-device
           cmake --build --preset kernarium-ios-device
 
