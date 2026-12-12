@@ -47,7 +47,7 @@ jobs:
         id: kernarium-cache
         with:
           path: Vendor/kernarium
-          key: kernarium-ios-arm64-v7-xcode26
+          key: kernarium-ios-arm64-v8-xcode26
 
       - name: Build Kernarium Runtime for iOS
         if: steps.kernarium-cache.outputs.cache-hit != 'true'
@@ -108,6 +108,7 @@ jobs:
           export UML_KERNEL_CC="$llvm_prefix/bin/clang"
           export UML_KERNEL_HOST_CC="$llvm_prefix/bin/clang"
           export UML_KERNEL_LD="$lld_prefix/bin/ld.lld"
+          export HOSTLD="$(xcrun --sdk macosx --find ld)"
           test -x "$UML_KERNEL_LD" || {
             echo "::error::Homebrew lld did not install the expected linker: $UML_KERNEL_LD"
             exit 1
