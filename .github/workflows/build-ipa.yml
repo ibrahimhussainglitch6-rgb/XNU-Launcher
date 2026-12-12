@@ -88,7 +88,6 @@ jobs:
           kernel_source="/Volumes/KernariumKernel/linux"
           trap 'hdiutil detach /Volumes/KernariumKernel >/dev/null' EXIT
           export PATH="$(brew --prefix llvm)/bin:$(brew --prefix make)/bin:$(brew --prefix flex)/bin:$(brew --prefix bison)/bin:$PATH"
-          mkdir -p "$kernel_source"
           printf 'UML_KERNEL_SOURCE_DIR=%s\n' "$kernel_source" \
             > kernel/mainline-6.18/source-location.conf
 
