@@ -103,6 +103,30 @@ jobs:
           ./dependencies/build-kernel-host-tools.sh --jobs 8
           ./kernel/mainline-6.18/scripts/prepare-source.sh
 
+          accepted_descriptor="kernel/mainline-6.18/artifacts/accepted-4k.env"
+          accepted_release="$(sed -n \
+            "s/^UML_KERNEL_ARTIFACT_RELEASE='\\(.*\\)'$/\\1/p" \
+            "$accepted_descriptor")"
+          kernel_series="$(sed -n \
+            "s/^UML_KERNEL_RELEASE_VERSION='\\(.*\\)'$/\\1/p" \
+            kernel/mainline-6.18/patches/metadata.env)"
+          test -n "$accepted_release" && test -n "$kernel_series"
+          case "$accepted_release" in
+            "$kernel_series"-*) kernel_localversion="${accepted_release#"$kernel_series"}" ;;
+            *)
+              echo "::error::Accepted kernel release $accepted_release is outside series $kernel_series"
+              exit 1
+              ;;
+          esac
+          [[ "$kernel_localversion" =~ ^-g[0-9a-f]{12}$ ]] || {
+            echo "::error::Accepted kernel release has an unexpected local version: $kernel_localversion"
+            exit 1
+          }
+          printf '\nCONFIG_LOCALVERSION="%s"\n# CONFIG_LOCALVERSION_AUTO is not set\n' \
+            "$kernel_localversion" \
+            >> kernel/mainline-6.18/config/mainline.fragment
+          export LOCALVERSION=""
+
           llvm_prefix="$(brew --prefix llvm)"
           lld_prefix="$(brew --prefix lld)"
           export UML_KERNEL_CC="$llvm_prefix/bin/clang"
@@ -120,9 +144,15 @@ jobs:
           ./kernel/mainline-6.18/build/build-kernel.sh \
             --slice arm64 --build "$kernel_build" --jobs 8
 
+          actual_kernel_release="$(cat "$kernel_build/include/config/kernel.release")"
+          test "$actual_kernel_release" = "$accepted_release" || {
+            echo "::error::Built kernel release $actual_kernel_release does not match accepted release $accepted_release"
+            exit 1
+          }
+
           release_id="$(sed -n \
             "s/^UML_KERNEL_ARTIFACT_RELEASE_ID='\\(.*\\)'$/\\1/p" \
-            kernel/mainline-6.18/artifacts/accepted-4k.env)"
+            "$accepted_descriptor")"
           test -n "$release_id"
           mkdir -p "$PWD/.build/kernel/artifacts"
           python3 kernel/mainline-6.18/build/publish-artifact.py \
