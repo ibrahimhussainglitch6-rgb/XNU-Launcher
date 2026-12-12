@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 @MainActor
 class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
@@ -94,12 +95,17 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
 
     func startDownload(from customRootURL: String? = nil) {
+        guard !isDownloading else { return }
+
         let rootStr = (customRootURL ?? XNUEmuDownloader.rootfsDriveURL)
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let uRoot = URL(
+        guard let uRoot = URL(
             string: rootStr.isEmpty ? XNUEmuDownloader.rootfsDriveURL : rootStr
-        ) ?? XNUEmuDownloader.driveURL(for: XNUEmuDownloader.rootfsFileID)
+        ), uRoot.scheme?.lowercased() == "https", uRoot.host != nil else {
+            statusMessage = "Invalid HTTPS root image URL"
+            return
+        }
 
         let uDtb = XNUEmuDownloader.driveURL(for: XNUEmuDownloader.dtbFileID)
         let uKern = XNUEmuDownloader.driveURL(for: XNUEmuDownloader.kernelFileID)
@@ -119,6 +125,7 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
 
     private func downloadNextInQueue() {
         guard currentItemIndex < downloadQueue.count else {
+            downloadTask = nil
             isDownloading = false
             checkLocalFiles()
             return
@@ -134,10 +141,12 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
     }
 
     func cancelDownload() {
-        downloadTask?.cancel()
+        let task = downloadTask
+        downloadTask = nil
         downloadQueue.removeAll()
         isDownloading = false
         statusMessage = "Cancelled"
+        task?.cancel()
     }
 
     func importLocalFile(from sourceURL: URL) {
@@ -162,14 +171,25 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         }
 
         do {
-            if FileManager.default.fileExists(atPath: dest.path) {
-                try FileManager.default.removeItem(at: dest)
+            guard sourceURL.standardizedFileURL != dest.standardizedFileURL else {
+                checkLocalFiles()
+                return
             }
 
-            try FileManager.default.copyItem(at: sourceURL, to: dest)
+            let staging = dest.appendingPathExtension("import")
+            if FileManager.default.fileExists(atPath: staging.path) {
+                try FileManager.default.removeItem(at: staging)
+            }
+            try FileManager.default.copyItem(at: sourceURL, to: staging)
+
+            if FileManager.default.fileExists(atPath: dest.path) {
+                _ = try FileManager.default.replaceItemAt(dest, withItemAt: staging)
+            } else {
+                try FileManager.default.moveItem(at: staging, to: dest)
+            }
             checkLocalFiles()
         } catch {
-            statusMessage = "Import failed"
+            statusMessage = "Import failed: \(error.localizedDescription)"
         }
     }
 
@@ -181,8 +201,11 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         totalBytesExpectedToWrite: Int64
     ) {
         let writtenMB = Double(totalBytesWritten) / 1_048_576.0
+        let taskIdentifier = downloadTask.taskIdentifier
 
         Task { @MainActor in
+            guard self.downloadTask?.taskIdentifier == taskIdentifier else { return }
+
             let expected = totalBytesExpectedToWrite > 0
                 ? Double(totalBytesExpectedToWrite) / 1_048_576.0
                 : self.currentExpectedMB
@@ -207,15 +230,66 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         didFinishDownloadingTo location: URL
     ) {
         Task { @MainActor in
-            if self.currentItemIndex < self.downloadQueue.count {
-                let dest = self.downloadQueue[self.currentItemIndex].dest
+            guard self.downloadTask?.taskIdentifier == downloadTask.taskIdentifier,
+                  self.currentItemIndex < self.downloadQueue.count else {
+                return
+            }
 
-                try? FileManager.default.removeItem(at: dest)
-                try? FileManager.default.moveItem(at: location, to: dest)
+            guard let response = downloadTask.response as? HTTPURLResponse,
+                  (200...299).contains(response.statusCode) else {
+                self.failDownload("Download failed: server returned an invalid response")
+                return
+            }
+
+            let destination = self.downloadQueue[self.currentItemIndex].dest
+            let staging = destination.appendingPathExtension("download")
+
+            do {
+                let size = try FileManager.default.attributesOfItem(atPath: location.path)[.size] as? NSNumber
+                guard let size, size.int64Value > 0 else {
+                    self.failDownload("Download failed: received an empty file")
+                    return
+                }
+
+                if FileManager.default.fileExists(atPath: staging.path) {
+                    try FileManager.default.removeItem(at: staging)
+                }
+                try FileManager.default.moveItem(at: location, to: staging)
+
+                if FileManager.default.fileExists(atPath: destination.path) {
+                    _ = try FileManager.default.replaceItemAt(destination, withItemAt: staging)
+                } else {
+                    try FileManager.default.moveItem(at: staging, to: destination)
+                }
 
                 self.currentItemIndex += 1
+                self.downloadTask = nil
                 self.downloadNextInQueue()
+            } catch {
+                self.failDownload("Download failed: \(error.localizedDescription)")
             }
         }
+    }
+
+    nonisolated func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        didCompleteWithError error: Error?
+    ) {
+        guard let error else { return }
+
+        Task { @MainActor in
+            guard self.downloadTask?.taskIdentifier == task.taskIdentifier else { return }
+            self.failDownload("Download failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func failDownload(_ message: String) {
+        downloadTask = nil
+        downloadQueue.removeAll()
+        currentItemIndex = 0
+        isDownloading = false
+        downloadProgress = 0
+        statusMessage = message
     }
 }

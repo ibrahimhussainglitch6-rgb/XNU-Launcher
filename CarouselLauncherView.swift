@@ -3,10 +3,9 @@ import SwiftUI
 struct CarouselLauncherView: View {
     @StateObject private var downloader = XNUEmuDownloader()
     @State private var selectedPage = 0
-    @State private var isBooting = false
     @State private var showFileImporter = false
     @State private var showSettingsSheet = false
-    @State private var showImageAlert = false
+    @State private var showRuntimeAlert = false
 
     @State private var allocatedRAMMB: Double = Double(DeviceCapability.safeGuestRAMMB)
     @State private var verboseBoot = true
@@ -16,12 +15,10 @@ struct CarouselLauncherView: View {
 
     var bullets: [String] {
         [
-            "uses ios 16.7.16",
-            "Iphone X software",
-            enableJailbreak ? "Jailbroken w/ \(packageManager.rawValue)" : "Stock Unjailbroken Mode",
-            "Built-in XNU Root & ElleKit Tweak Injection",
-            "May experience slowness or lag with older device",
-            "doesn't use Gpu acceleration"
+            "Target: iPhone X / iOS 16.7.16",
+            "The bundled Kernarium runtime supports Linux/Android guests only",
+            "No XNU-compatible virtualization engine is included",
+            "Jailbreak, Sileo, and Cydia features require that missing engine"
         ]
     }
 
@@ -119,21 +116,10 @@ struct CarouselLauncherView: View {
                 downloader: downloader
             )
         }
-        .alert("iOS 16.7.16 Files Missing", isPresented: $showImageAlert) {
-            Button("Download All (4 Files)") { downloader.startDownload() }
-            Button("Import from Files") { showFileImporter = true }
-            Button("Cancel", role: .cancel) { }
+        .alert("XNU Runtime Unavailable", isPresented: $showRuntimeAlert) {
+            Button("OK", role: .cancel) { }
         } message: {
-            Text("Download the iOS 16.7.16 disk image, patched kernel, DeviceTree, and jailbreak bootstrap from Google Drive before starting.")
-        }
-        .fullScreenCover(isPresented: $isBooting) {
-            VMConsoleView(
-                mode: enableJailbreak && enableSileoTweaks ? BootMode.jailbroken : BootMode.stock,
-                packageManager: packageManager,
-                ramMB: Int(allocatedRAMMB),
-                verbose: verboseBoot,
-                diskPath: downloader.diskImageURL.path
-            )
+            Text("This build has no XNU-compatible virtualization engine. Its Kernarium runtime can boot Linux/Android guests, not iOS. Downloaded images cannot be started until an XNU engine is added.")
         }
     }
 
@@ -214,9 +200,9 @@ struct CarouselLauncherView: View {
             .padding(.bottom, 10)
 
             Button {
-                if downloader.hasLocalImage { isBooting = true } else { showImageAlert = true }
+                showRuntimeAlert = true
             } label: {
-                Text(enableJailbreak ? "Jailbreak & Start" : "Start")
+                Text("XNU Runtime Unavailable")
                     .font(.system(size: 19, weight: .semibold, design: .rounded))
                     .foregroundColor(.black)
                     .frame(maxWidth: .infinity)
