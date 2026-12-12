@@ -137,6 +137,7 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         statusMessage = "\(item.name)..."
 
         downloadTask = session.downloadTask(with: item.url)
+        downloadTask?.taskDescription = item.dest.path
         downloadTask?.resume()
     }
 
@@ -229,33 +230,63 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
         downloadTask: URLSessionDownloadTask,
         didFinishDownloadingTo location: URL
     ) {
-        Task { @MainActor in
-            guard self.downloadTask?.taskIdentifier == downloadTask.taskIdentifier,
-                  self.currentItemIndex < self.downloadQueue.count else {
-                return
-            }
+        let taskIdentifier = downloadTask.taskIdentifier
 
-            guard let response = downloadTask.response as? HTTPURLResponse,
-                  (200...299).contains(response.statusCode) else {
+        guard let destinationPath = downloadTask.taskDescription else {
+            Task { @MainActor in
+                guard self.downloadTask?.taskIdentifier == taskIdentifier else { return }
+                self.failDownload("Download failed: destination was lost")
+            }
+            return
+        }
+
+        guard let response = downloadTask.response as? HTTPURLResponse,
+              (200...299).contains(response.statusCode) else {
+            Task { @MainActor in
+                guard self.downloadTask?.taskIdentifier == taskIdentifier else { return }
                 self.failDownload("Download failed: server returned an invalid response")
+            }
+            return
+        }
+
+        let destination = URL(fileURLWithPath: destinationPath)
+        let staging = destination.appendingPathExtension("download-\(taskIdentifier)")
+
+        do {
+            let size = try FileManager.default.attributesOfItem(atPath: location.path)[.size] as? NSNumber
+            guard let size, size.int64Value > 0 else {
+                Task { @MainActor in
+                    guard self.downloadTask?.taskIdentifier == taskIdentifier else { return }
+                    self.failDownload("Download failed: received an empty file")
+                }
                 return
             }
 
-            let destination = self.downloadQueue[self.currentItemIndex].dest
-            let staging = destination.appendingPathExtension("download")
+            if FileManager.default.fileExists(atPath: staging.path) {
+                try FileManager.default.removeItem(at: staging)
+            }
+            try FileManager.default.moveItem(at: location, to: staging)
+        } catch {
+            let message = "Download failed: \(error.localizedDescription)"
+            Task { @MainActor in
+                guard self.downloadTask?.taskIdentifier == taskIdentifier else { return }
+                self.failDownload(message)
+            }
+            return
+        }
+
+        Task { @MainActor in
+            guard self.downloadTask?.taskIdentifier == taskIdentifier,
+                  self.currentItemIndex < self.downloadQueue.count else {
+                do {
+                    try FileManager.default.removeItem(at: staging)
+                } catch {
+                    NSLog("Unable to remove canceled download staging file: %@", error.localizedDescription)
+                }
+                return
+            }
 
             do {
-                let size = try FileManager.default.attributesOfItem(atPath: location.path)[.size] as? NSNumber
-                guard let size, size.int64Value > 0 else {
-                    self.failDownload("Download failed: received an empty file")
-                    return
-                }
-
-                if FileManager.default.fileExists(atPath: staging.path) {
-                    try FileManager.default.removeItem(at: staging)
-                }
-                try FileManager.default.moveItem(at: location, to: staging)
-
                 if FileManager.default.fileExists(atPath: destination.path) {
                     _ = try FileManager.default.replaceItemAt(destination, withItemAt: staging)
                 } else {
@@ -266,7 +297,13 @@ class XNUEmuDownloader: NSObject, ObservableObject, URLSessionDownloadDelegate {
                 self.downloadTask = nil
                 self.downloadNextInQueue()
             } catch {
-                self.failDownload("Download failed: \(error.localizedDescription)")
+                let message = "Download failed: \(error.localizedDescription)"
+                do {
+                    try FileManager.default.removeItem(at: staging)
+                } catch {
+                    NSLog("Unable to remove failed download staging file: %@", error.localizedDescription)
+                }
+                self.failDownload(message)
             }
         }
     }
