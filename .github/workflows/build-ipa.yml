@@ -87,7 +87,7 @@ jobs:
           hdiutil attach -nobrowse "$image"
           kernel_source="/Volumes/KernariumKernel/linux"
           trap 'hdiutil detach /Volumes/KernariumKernel >/dev/null' EXIT
-          export PATH="$(brew --prefix llvm)/bin:$(brew --prefix make)/bin:$(brew --prefix flex)/bin:$(brew --prefix bison)/bin:$PATH"
+          export PATH="$(brew --prefix llvm)/bin:$(brew --prefix lld)/bin:$(brew --prefix make)/bin:$(brew --prefix flex)/bin:$(brew --prefix bison)/bin:$PATH"
           printf 'UML_KERNEL_SOURCE_DIR=%s\n' "$kernel_source" \
             > kernel/mainline-6.18/source-location.conf
 
@@ -104,9 +104,14 @@ jobs:
           ./kernel/mainline-6.18/scripts/prepare-source.sh
 
           llvm_prefix="$(brew --prefix llvm)"
+          lld_prefix="$(brew --prefix lld)"
           export UML_KERNEL_CC="$llvm_prefix/bin/clang"
           export UML_KERNEL_HOST_CC="$llvm_prefix/bin/clang"
-          export UML_KERNEL_LD="$llvm_prefix/bin/ld.lld"
+          export UML_KERNEL_LD="$lld_prefix/bin/ld.lld"
+          test -x "$UML_KERNEL_LD" || {
+            echo "::error::Homebrew lld did not install the expected linker: $UML_KERNEL_LD"
+            exit 1
+          }
           export UML_KERNEL_MAKE="$(brew --prefix make)/bin/gmake"
           export UML_KERNEL_LLVM=1
 
