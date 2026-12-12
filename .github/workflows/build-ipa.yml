@@ -22,6 +22,13 @@ jobs:
           ref: main
           path: kernarium-src
 
+      - name: Check Out Accepted Boot-Base Producer
+        uses: actions/checkout@v4
+        with:
+          repository: imxieyi/Kernarium
+          ref: 95ad0a0f890f84790f0e5473216b9c3c470dc28d
+          path: kernarium-boot-base-src
+
       - name: Record Kernarium Revision
         id: revision
         run: echo "sha=$(git -C kernarium-src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -37,7 +44,7 @@ jobs:
       - name: Build and Verify Accepted AArch64 Boot Base
         run: |
           set -euo pipefail
-          cd kernarium-src
+          cd kernarium-boot-base-src
 
           output="$RUNNER_TEMP/kernarium-starter-release"
           ./tools/rootfs/starter/build-all.sh \
@@ -103,7 +110,7 @@ jobs:
         id: kernarium-cache
         with:
           path: Vendor/kernarium
-          key: kernarium-ios-arm64-v8-xcode26
+          key: kernarium-ios-arm64-v8-xcode26-${{ needs.boot-base.outputs.kernarium_sha }}
 
       - name: Build Kernarium Runtime for iOS
         if: steps.kernarium-cache.outputs.cache-hit != 'true'
