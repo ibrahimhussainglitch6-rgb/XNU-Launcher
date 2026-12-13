@@ -44,26 +44,18 @@ jobs:
           # CI only consumes the accepted AArch64 boot-base archive. Do not
           # build unrelated x86_64, Alpine, or Debian disk images here: those
           # image packers hit the hosted runner's file-size resource limit.
-          old_tail = """prepare_busybox_config
-          build_boot_base aarch64
-          build_boot_base x86_64
-          build_alpine
-          build_debian_minimal
-          build_debian_plasma
-          python3 "$SCRIPT_DIR/write-manifest.py" \\
-          """
-          new_tail = """prepare_busybox_config
-          build_boot_base aarch64
-          mv -T -n -- "$output_dir" "$final_output_dir"
+          marker = "prepare_busybox_config\\nbuild_boot_base aarch64\\n"
+          if source.count(marker) != 1:
+              raise SystemExit("Expected upstream AArch64 boot-base build entry; refusing an unsafe patch")
+          prefix = source.split(marker, 1)[0]
+          source = prefix + marker + """mv -T -n -- "$output_dir" "$final_output_dir"
           [ ! -e "$output_dir" ] || fail "output directory appeared during publication"
           staging_output_dir=
           trap - EXIT HUP INT TERM
           printf '%s\\n' "Built AArch64 boot base: $final_output_dir"
           exit 0
           """
-          if source.count(old_tail) != 1:
-              raise SystemExit("Expected upstream starter build sequence; refusing an unsafe patch")
-          path.write_text(source.replace(old_tail, new_tail))
+          path.write_text(source)
           PY
 
       - name: Install Starter Build Dependencies
