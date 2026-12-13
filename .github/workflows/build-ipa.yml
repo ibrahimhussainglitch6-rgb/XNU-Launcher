@@ -19,7 +19,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: imxieyi/Kernarium
-          ref: main
+          # Build the exact Kernarium source revision that produced the accepted boot-base descriptor.
+          ref: 914483b0983777d75b8182ab00f836ea23f0a680
           path: kernarium-src
 
       - name: Record Kernarium Revision
