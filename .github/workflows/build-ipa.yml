@@ -56,17 +56,12 @@ jobs:
 
           cd "$GITHUB_WORKSPACE/kernarium-src"
 
-          # Reproduce the accepted boot-base archive byte-for-byte.
-          # Buildroot must normalize every generated file timestamp and use
-          # the release epoch before creating the cpio/gzip image.
-          defconfig="tools/rootfs/starter/buildroot/defconfig.in"
-          grep -qxF 'BR2_REPRODUCIBLE=y' "$defconfig" || \
-            printf '\nBR2_REPRODUCIBLE=y\n' >> "$defconfig"
-          grep -qxF 'BR2_REPRODUCIBLE=y' "$defconfig"
-
-          export SOURCE_DATE_EPOCH=1789069200
-          echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
-          grep -n '^BR2_REPRODUCIBLE=y' "$defconfig"
+          # Rebuild the accepted starter-20260928 release with its recorded
+          # release-commit timestamp. Do not mutate the upstream Buildroot
+          # defconfig: BR2_REPRODUCIBLE changes the toolchain output and
+          # cannot reproduce this already-accepted archive.
+          export SOURCE_DATE_EPOCH=1790592394
+          echo "Accepted boot-base SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
 
           built=false
           build_log="$RUNNER_TEMP/kernarium-buildroot.log"
