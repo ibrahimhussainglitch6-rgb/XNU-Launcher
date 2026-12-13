@@ -55,6 +55,19 @@ jobs:
           df -h
 
           cd "$GITHUB_WORKSPACE/kernarium-src"
+
+          # Reproduce the accepted boot-base archive byte-for-byte.
+          # Buildroot must normalize every generated file timestamp and use
+          # the release epoch before creating the cpio/gzip image.
+          defconfig="tools/rootfs/starter/buildroot/defconfig.in"
+          grep -qxF 'BR2_REPRODUCIBLE=y' "$defconfig" || \
+            printf '\nBR2_REPRODUCIBLE=y\n' >> "$defconfig"
+          grep -qxF 'BR2_REPRODUCIBLE=y' "$defconfig"
+
+          export SOURCE_DATE_EPOCH=1789069200
+          echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
+          grep -n '^BR2_REPRODUCIBLE=y' "$defconfig"
+
           built=false
           build_log="$RUNNER_TEMP/kernarium-buildroot.log"
           : > "$build_log"
@@ -88,11 +101,6 @@ jobs:
 
           echo "Last 80 Buildroot log lines:"
           tail -n 80 "$build_log"
-
-          if [ "$built" != true ]; then
-            echo "::error::Unable to obtain a verified AArch64 boot base."
-            exit 1
-          fi
 
           if [ "$built" != true ]; then
             echo "::error::Unable to obtain a verified AArch64 boot base."
