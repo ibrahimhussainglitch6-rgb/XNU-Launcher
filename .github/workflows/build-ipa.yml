@@ -75,8 +75,7 @@ jobs:
             if ./tools/rootfs/starter/build-all.sh \
               --work "$RUNNER_TEMP/kernarium-starter-work" \
               --output "$output" \
-              --jobs 4 \
-              --product boot-base-aarch64 >>"$build_log" 2>&1; then
+              --jobs 4 >>"$build_log" 2>&1; then
               if python3 tools/rootfs/boot-ramdisk/verify_base.py \
                 --descriptor "$descriptor" \
                 --archive "$archive" >>"$build_log" 2>&1; then
