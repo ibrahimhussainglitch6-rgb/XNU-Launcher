@@ -59,9 +59,7 @@ jobs:
 
           for try in 1 2 3; do
             echo "Buildroot attempt $try/3"
-            rm -rf "$RUNNER_TEMP/kernarium-starter-work"
-            rm -f "$archive"
-            mkdir -p "$output"
+            rm -rf "$RUNNER_TEMP/kernarium-starter-work" "$output"
 
             if ./tools/rootfs/starter/build-all.sh \
               --work "$RUNNER_TEMP/kernarium-starter-work" \
