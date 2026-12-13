@@ -36,7 +36,7 @@ jobs:
           path = Path("kernarium-src/tools/rootfs/starter/build-all.sh")
           source = path.read_text()
           old = 'sudo -- "$@"'
-          new = """sudo -- bash -c 'ulimit -f unlimited; exec "$@"' bash "$@""""
+          new = "sudo -- bash -c 'ulimit -f unlimited; exec \"$@\"' bash \"$@\""
           if source.count(old) != 1:
               raise SystemExit("Expected exactly one upstream as_root sudo call; refusing an unsafe patch")
           path.write_text(source.replace(old, new))
