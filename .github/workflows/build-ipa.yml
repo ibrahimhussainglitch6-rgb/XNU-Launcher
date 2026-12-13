@@ -39,7 +39,31 @@ jobs:
           new = "sudo -- bash -c 'ulimit -f unlimited; exec \"$@\"' bash \"$@\""
           if source.count(old) != 1:
               raise SystemExit("Expected exactly one upstream as_root sudo call; refusing an unsafe patch")
-          path.write_text(source.replace(old, new))
+          source = source.replace(old, new)
+
+          # CI only consumes the accepted AArch64 boot-base archive. Do not
+          # build unrelated x86_64, Alpine, or Debian disk images here: those
+          # image packers hit the hosted runner's file-size resource limit.
+          old_tail = """prepare_busybox_config
+          build_boot_base aarch64
+          build_boot_base x86_64
+          build_alpine
+          build_debian_minimal
+          build_debian_plasma
+          python3 "$SCRIPT_DIR/write-manifest.py" \\
+          """
+          new_tail = """prepare_busybox_config
+          build_boot_base aarch64
+          mv -T -n -- "$output_dir" "$final_output_dir"
+          [ ! -e "$output_dir" ] || fail "output directory appeared during publication"
+          staging_output_dir=
+          trap - EXIT HUP INT TERM
+          printf '%s\\n' "Built AArch64 boot base: $final_output_dir"
+          exit 0
+          """
+          if source.count(old_tail) != 1:
+              raise SystemExit("Expected upstream starter build sequence; refusing an unsafe patch")
+          path.write_text(source.replace(old_tail, new_tail))
           PY
 
       - name: Install Starter Build Dependencies
