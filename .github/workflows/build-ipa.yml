@@ -27,6 +27,21 @@ jobs:
         id: revision
         run: echo "sha=$(git -C kernarium-src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+      - name: Harden privileged starter image operations
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("kernarium-src/tools/rootfs/starter/build-all.sh")
+          source = path.read_text()
+          old = 'sudo -- "$@"'
+          new = """sudo -- bash -c 'ulimit -f unlimited; exec "$@"' bash "$@""""
+          if source.count(old) != 1:
+              raise SystemExit("Expected exactly one upstream as_root sudo call; refusing an unsafe patch")
+          path.write_text(source.replace(old, new))
+          PY
+
       - name: Install Starter Build Dependencies
         run: |
           sudo apt-get update
@@ -75,6 +90,9 @@ jobs:
 
           for try in 1 2 3; do
             echo "Buildroot attempt $try/3 (full output saved to $build_log)"
+            # Root-owned chroot files can survive a failed image pack; make
+            # the temporary tree removable before clearing it for a retry.
+            sudo chmod -R u+rwX "$RUNNER_TEMP/kernarium-starter-work" 2>/dev/null || true
             sudo rm -rf "$RUNNER_TEMP/kernarium-starter-work" "$output"
 
             if ./tools/rootfs/starter/build-all.sh \
@@ -94,6 +112,7 @@ jobs:
 
             echo "Last 120 Buildroot log lines (attempt $try):"
             tail -n 120 "$build_log"
+            sudo chmod -R u+rwX "$RUNNER_TEMP/kernarium-starter-work" 2>/dev/null || true
             sudo rm -rf "$RUNNER_TEMP/kernarium-starter-work"
             df -h
             if [ "$try" -lt 3 ]; then sleep 10; fi
