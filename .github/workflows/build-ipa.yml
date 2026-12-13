@@ -55,6 +55,15 @@ jobs:
           df -h
 
           cd "$GITHUB_WORKSPACE/kernarium-src"
+
+          # The accepted descriptor is a reproducible Buildroot artifact.
+          # Normalize target mtimes and pin SOURCE_DATE_EPOCH so cpio/gzip
+          # output does not vary between retries or runner start times.
+          defconfig="tools/rootfs/starter/buildroot/defconfig.in"
+          grep -qxF 'BR2_REPRODUCIBLE=y' "$defconfig" || \
+            printf '\nBR2_REPRODUCIBLE=y\n' >> "$defconfig"
+          grep -qxF 'BR2_REPRODUCIBLE=y' "$defconfig"
+
           built=false
           build_log="$RUNNER_TEMP/kernarium-buildroot.log"
           : > "$build_log"
