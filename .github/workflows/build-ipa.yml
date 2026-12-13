@@ -47,6 +47,11 @@ jobs:
         run: |
           set -euo pipefail
 
+          # The image packer creates sparse ext4/GPT files; ensure the runner's
+          # inherited per-process file-size limit cannot terminate mkfs/truncate.
+          ulimit -f unlimited
+          echo "File size limit: $(ulimit -f)"
+
           output="$RUNNER_TEMP/kernarium-starter-release"
           archive="$output/uml-boot-base-aarch64.cpio.gz"
           descriptor="$GITHUB_WORKSPACE/kernarium-src/tools/rootfs/boot-ramdisk/accepted-aarch64.env"
@@ -70,7 +75,7 @@ jobs:
 
           for try in 1 2 3; do
             echo "Buildroot attempt $try/3 (full output saved to $build_log)"
-            rm -rf "$RUNNER_TEMP/kernarium-starter-work" "$output"
+            sudo rm -rf "$RUNNER_TEMP/kernarium-starter-work" "$output"
 
             if ./tools/rootfs/starter/build-all.sh \
               --work "$RUNNER_TEMP/kernarium-starter-work" \
@@ -89,7 +94,7 @@ jobs:
 
             echo "Last 120 Buildroot log lines (attempt $try):"
             tail -n 120 "$build_log"
-            rm -rf "$RUNNER_TEMP/kernarium-starter-work"
+            sudo rm -rf "$RUNNER_TEMP/kernarium-starter-work"
             df -h
             if [ "$try" -lt 3 ]; then sleep 10; fi
           done
