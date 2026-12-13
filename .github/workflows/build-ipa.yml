@@ -56,19 +56,21 @@ jobs:
 
           cd "$GITHUB_WORKSPACE/kernarium-src"
           built=false
+          build_log="$RUNNER_TEMP/kernarium-buildroot.log"
+          : > "$build_log"
 
           for try in 1 2 3; do
-            echo "Buildroot attempt $try/3"
+            echo "Buildroot attempt $try/3 (full output saved to $build_log)"
             rm -rf "$RUNNER_TEMP/kernarium-starter-work" "$output"
 
             if ./tools/rootfs/starter/build-all.sh \
               --work "$RUNNER_TEMP/kernarium-starter-work" \
               --output "$output" \
               --jobs 4 \
-              --product boot-base-aarch64; then
+              --product boot-base-aarch64 >>"$build_log" 2>&1; then
               if python3 tools/rootfs/boot-ramdisk/verify_base.py \
                 --descriptor "$descriptor" \
-                --archive "$archive"; then
+                --archive "$archive" >>"$build_log" 2>&1; then
                 built=true
                 break
               fi
@@ -77,10 +79,15 @@ jobs:
               echo "::warning::Buildroot failed on attempt $try."
             fi
 
+            echo "Last 120 Buildroot log lines (attempt $try):"
+            tail -n 120 "$build_log"
             rm -rf "$RUNNER_TEMP/kernarium-starter-work"
             df -h
             if [ "$try" -lt 3 ]; then sleep 10; fi
           done
+
+          echo "Last 80 Buildroot log lines:"
+          tail -n 80 "$build_log"
 
           if [ "$built" != true ]; then
             echo "::error::Unable to obtain a verified AArch64 boot base."
@@ -89,6 +96,15 @@ jobs:
 
           test -s "$archive"
           ls -lh "$archive"
+
+      - name: Upload Buildroot Diagnostic Log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernarium-buildroot-log
+          path: ${{ runner.temp }}/kernarium-buildroot.log
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Verify Cached Boot Base
         run: |
