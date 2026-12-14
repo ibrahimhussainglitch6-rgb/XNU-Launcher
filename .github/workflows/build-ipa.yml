@@ -44,7 +44,7 @@ jobs:
           # CI only consumes the accepted AArch64 boot-base archive. Do not
           # build unrelated x86_64, Alpine, or Debian disk images here: those
           # image packers hit the hosted runner's file-size resource limit.
-          marker = "prepare_busybox_config\\nbuild_boot_base aarch64\\n"
+          marker = "prepare_busybox_config\nbuild_boot_base aarch64\n"
           if source.count(marker) != 1:
               raise SystemExit("Expected upstream AArch64 boot-base build entry; refusing an unsafe patch")
           prefix = source.split(marker, 1)[0]
